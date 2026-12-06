@@ -102,6 +102,7 @@ input,select,textarea{font:16px Barlow,sans-serif;color:var(--ink);background:va
 .days span{display:grid;place-items:center;height:48px;border-radius:10px;border:2px solid var(--line);font:700 18px "Barlow Condensed";cursor:pointer}
 .days input:checked+span{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .days input:focus-visible+span{outline:3px solid var(--blue)}
+.days input:disabled+span{opacity:.3;cursor:not-allowed}
 label.f{display:block;margin:14px 0 6px;font-weight:600}
 .weeks{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
 .weeks button{flex:none;min-width:46px;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);font:700 18px "Barlow Condensed";cursor:pointer}
@@ -147,15 +148,14 @@ const DS = ['Nd','Pn','Wt','Śr','Cz','Pt','Sb'], DL = ['niedziela','poniedział
 const MON = ['sty','lut','mar','kwi','maj','cze','lip','sie','wrz','paź','lis','gru'];
 const fmtD = s => { const d = pd(s); return `${DS[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}`; };
 const PLAY = '<svg viewBox="0 0 10 12" aria-hidden="true"><path d="M0 0l10 6-10 6z"/></svg>';
-const DEF_DAYS = {ul:[1,2,4,5,6], fb:[1,2,4,5,6], ppl:[1,2,3,4,5,6]};
 const PROG_INFO = {
-  ul: 'Upper / Lower + dzień Arms & Weak Points. 5 treningów w tygodniu, 2 dni wolne.',
+  ul: 'Upper / Lower + dzień Arms & Weak Points. Polecany przy 3 dniach z rzędu (pn–wt–śr): góra i dół na zmianę.',
   fb: 'Full Body ×4 + Arms & Weak Points. 5 treningów w tygodniu; dobry, gdy masz mniej czasu na jeden trening.',
   ppl: 'Push / Pull / Legs / Arms ×2. 8 treningów w 10-dniowym cyklu (asynchronicznie), najwięcej objętości.'};
 
 let P = null, db = null, uid = null, planWeek = null, histEx = '', armed = '';
 const framed = (() => { try { return window.top !== window.self; } catch { return true; } })();
-let S = {settings:{prog:'ul', days:DEF_DAYS.ul, time:'18:00', gym:'', pos:0, weak:{m:'',a:0,b:0}, swaps:{}, setup:false}, sessions:[], draft:null};
+let S = {settings:{prog:'ul', days:[1,2,3], skipArms:true, cali:{on:true, days:[5,6]}, time:'18:00', gym:'', pos:0, weak:{m:'',a:0,b:0}, swaps:{}, setup:false}, sessions:[], draft:null};
 
 /* ---------- storage: account db (all devices) with a local copy ---------- */
 const LS = 'pbp-trening-v1';
@@ -206,8 +206,8 @@ async function connect() {
 
 /* ---------- program helpers ---------- */
 const prog = () => P.programs[S.settings.prog];
-const seq = () => { const out = []; prog().weeks.forEach((w, wi) => w.days.forEach((d, di) => { if (!d.rest) out.push({wi, di, w, d, i: out.length}); })); return out; };
-const colr = n => /weak|arms/i.test(n) ? 'var(--grn)' : /pull/i.test(n) ? 'var(--yel)' : /lower|legs/i.test(n) ? 'var(--blue)'
+const seq = () => { const out = []; prog().weeks.forEach((w, wi) => w.days.forEach((d, di) => { if (!d.rest && !(S.settings.skipArms && /arms/i.test(d.name))) out.push({wi, di, w, d, i: out.length}); })); return out; };
+const colr = n => /weak|arms|kalist/i.test(n) ? 'var(--grn)' : /pull/i.test(n) ? 'var(--yel)' : /lower|legs/i.test(n) ? 'var(--blue)'
   : /full body #(\d)/i.test(n) ? ['var(--red)','var(--blue)','var(--yel)','var(--red)'][+/#(\d)/.exec(n)[1]-1] : 'var(--red)';
 const restSec = r => { const n = String(r).match(/[\d.]+/g); if (!n) return 120; const v = n.map(Number); return Math.round((v.length > 1 ? (v[0]+v[1])/2 : v[0]) * 60); };
 const sessionsDesc = () => [...S.sessions].sort((a, b) => b.start - a.start);
@@ -252,16 +252,52 @@ function exBlock(e, cls = 'exrow') {
     ${e.notes ? `<details><summary>Wskazówki Jeffa</summary><p class="notes">${esc(e.notes)}</p></details>` : ''}</div>`;
 }
 
+/* ---------- calisthenics: my own 2-session bodyweight plan for the non-gym days (video links reuse Jeff's demos where he has one) ---------- */
+const BW = 'Masa ciała; gdy górny zakres powtórzeń wchodzi we wszystkich seriach, dodaj plecak z obciążeniem albo trudniejszy wariant.';
+const CALI = [
+  {name: 'Kalistenika A — góra', exercises: [
+    {name: 'Pull-Up', sets: '4', reps: '6-10', rest: '~2-3 min', subs: ['Neutral-Grip Pullup', 'Wide-Grip Band-Assisted Pull-Up'], notes: 'Pełny zakres: od zwisu na prostych rękach do brody nad drążkiem. Gdy nie wchodzi 6 powtórzeń, użyj gumy albo rób same powolne opuszczanie (3-5 s). ' + BW},
+    {name: 'Bodyweight Dip', sets: '3', reps: '8-12', rest: '~2 min', subs: ['Bench Dip'], notes: 'Lekko pochyl tułów, zejdź aż ramię będzie co najmniej równolegle do podłogi. ' + BW},
+    {name: 'Deficit Pushup', sets: '3', reps: '10-20', rest: '~1-2 min', subs: [], notes: 'Dłonie na podwyższeniu (talerze, książki, uchwyty), żeby klatka zeszła niżej niż dłonie. ' + BW},
+    {name: 'Inverted Row', sets: '3', reps: '10-15', rest: '~1-2 min', subs: [], notes: 'Australijskie podciąganie pod niskim drążkiem lub stołem. Ściągnij łopatki na górze, ciało w jednej linii. ' + BW},
+    {name: 'Pike Push-Up', sets: '3', reps: '8-12', rest: '~1-2 min', subs: [], notes: 'Biodra wysoko, głowa schodzi przed dłonie. Na barki zamiast wznosów. ' + BW},
+    {name: 'Hanging Leg Raise', sets: '3', reps: '10-15', rest: '~1 min', subs: ['Reverse Crunch'], notes: 'Bez bujania; podwiń miednicę na górze.'}]},
+  {name: 'Kalistenika B — nogi i brzuch', exercises: [
+    {name: 'Bulgarian Split Squat', sets: '3', reps: '10-15', rest: '~1-2 min', subs: ['DB Reverse Lunge', 'DB Step-Up'], notes: 'Na każdą nogę. Tylna stopa na ławce/łóżku, schodź głęboko. ' + BW},
+    {name: 'Nordic Ham Curl', sets: '3', reps: '4-8', rest: '~2 min', subs: ['Single-Leg DB Hip Thrust'], notes: 'Zaprzyj pięty pod meblem lub z partnerem. Opuszczaj się jak najwolniej, odepchnij rękami na dole.'},
+    {name: 'Sissy Squat', sets: '3', reps: '10-15', rest: '~1-2 min', subs: ['Reverse Nordic'], notes: 'Trzymaj się czegoś stabilnego, kolana idą do przodu, biodra prosto. ' + BW},
+    {name: 'Single-Leg DB Hip Thrust', sets: '3', reps: '12-15', rest: '~1 min', subs: [], notes: 'Na każdą nogę, plecy oparte o ławkę/łóżko, pauza 1 s na górze. ' + BW},
+    {name: 'Standing Calf Raise', sets: '3', reps: '12-20', rest: '~1 min', subs: [], notes: 'Na jednej nodze na stopniu: pełne rozciągnięcie na dole z pauzą 1-2 s. ' + BW},
+    {name: 'Copenhagen Hip Adduction', sets: '2', reps: '8-12', rest: '~1 min', subs: [], notes: 'Na każdą stronę.'},
+    {name: 'LLPT Plank', sets: '3', reps: '20-30 s', rest: '~1 min', subs: ['Reverse Crunch'], notes: 'Napnij pośladki i brzuch maksymalnie, krótko i mocno.'}]}];
+let VID = null;
+function vid(name) {
+  if (!VID) { VID = {}; Object.values(P.programs).forEach(p => { p.weeks.forEach(w => w.days.forEach(d => (d.exercises || []).forEach(e =>
+    [{name: e.name, url: e.url}, ...e.subs].forEach(o => { if (o.url) VID[o.name.replace(/^(Superset )?[AB]\d: /, '')] ||= o.url; }))));
+    p.weakPoints.forEach(w => [...w.opt1, ...w.opt2].forEach(o => { if (o.url) VID[o.name] ||= o.url; })); }); }
+  return VID[name] || VID['DB ' + name] || 'https://www.youtube.com/results?search_query=' + encodeURIComponent(name + ' exercise form');
+}
+const caliEx = e => ({...e, url: vid(e.name), technique: '', warmup: '1', rpeEarly: '~8-9', rpeLast: '~9-10', prev: [], subs: e.subs.map(n => ({name: n, url: vid(n)}))});
+const caliCur = k => ({cali: true, k, d: {name: CALI[k].name, exercises: CALI[k].exercises.map(caliEx)}, w: {week: '', deload: false}});
+const MONF = d => (d + 6) % 7;
+function caliFor(dow) {
+  const c = S.settings.cali; if (!c || !c.on || S.settings.days.includes(dow) || !c.days.includes(dow)) return null;
+  const order = c.days.filter(d => !S.settings.days.includes(d)).sort((a, b) => MONF(a) - MONF(b));
+  return order.indexOf(dow) % 2;
+}
+const curOf = D => D.kind === 'cali' ? caliCur(D.c) : seq()[D.idx];
+
 /* ---------- schedule ---------- */
 function schedule(from, count) {
-  const Q = seq(), out = []; let ptr = S.draft ? S.draft.idx : S.settings.pos;
+  const Q = seq(), out = []; let ptr = S.draft && S.draft.kind !== 'cali' ? S.draft.idx : S.settings.pos;
   const byDate = {}; S.sessions.forEach(s => (byDate[s.date] ||= []).push(s));
   const t = today(), d = pd(from);
   for (let k = 0; k < count; k++, d.setDate(d.getDate() + 1)) {
     const key = ymd(d), done = byDate[key] || [];
     let plan = null;
-    if (key >= t && S.settings.days.includes(d.getDay()) && !(key === t && done.length) && ptr < Q.length) plan = Q[ptr++];
-    out.push({key, dow: d.getDay(), done, plan, past: key < t, today: key === t});
+    if (key >= t && S.settings.days.includes(d.getDay()) && !(key === t && done.some(x => x.kind !== 'cali')) && ptr < Q.length) plan = Q[ptr++];
+    const cali = !plan && key >= t && !(key === t && done.length) ? caliFor(d.getDay()) : null;
+    out.push({key, dow: d.getDay(), done, plan, cali, past: key < t, today: key === t});
   }
   return out;
 }
@@ -277,16 +313,21 @@ function plates(curWi) {
 
 function vToday() {
   const Q = seq();
+  if (S.draft && S.draft.kind === 'cali') return vLogger(caliCur(S.draft.c));
   if (S.draft && S.draft.prog === S.settings.prog && Q[S.draft.idx]) return vLogger(Q[S.draft.idx]);
+  const tc = schedule(today(), 1)[0].cali;
+  const caliCard = tc === null || tc === undefined ? '' : `<section class="card hero" style="--c:var(--grn)"><div class="sub">Dziś bez siłowni · ${esc(S.settings.time)}</div>
+    <h1 style="font-size:clamp(30px,6vw,42px);margin:4px 0 6px">${esc(CALI[tc].name)}</h1><div class="sub">${CALI[tc].exercises.length} ćwiczeń z masą ciała, ok. 40 min</div>
+    <div class="btns"><button class="btn red" data-act="startc" data-c="${tc}">Zacznij kalistenikę</button></div></section>`;
   const cur = Q[S.settings.pos];
   if (!cur) return `<section><h2>Program ukończony</h2><p>Wszystkie ${Q.length} treningi za Tobą. Możesz zacząć od nowa albo zmienić wariant w Ustawieniach.</p>
     <button class="btn red" data-act="restart">Zacznij od tygodnia 1</button></section>`;
   const nd = nextDate();
   const when = nd ? (nd === today() ? `dziś, ${esc(S.settings.time)}` : `${esc(fmtD(nd))}, ${esc(S.settings.time)}`) : 'brak dni treningowych w Ustawieniach';
   return `${!S.settings.setup ? `<div class="banner">Najpierw ustal, kiedy trenujesz: <a href="#ustawienia">Ustawienia</a> (wariant, dni, godzina).</div>` : ''}
-  <section>${plates(cur.wi)}</section>
+  <section>${plates(cur.wi)}</section>${caliCard}
   <section class="card hero" style="--c:${colr(cur.d.name)}">
-    <div class="sub">Następny trening · tydzień ${cur.w.week} z ${prog().weeks.length} · ${when}</div>
+    <div class="sub">Następny trening na siłowni · tydzień ${cur.w.week} z ${prog().weeks.length} · ${when}</div>
     <h1 style="font-size:clamp(32px,6vw,46px);margin:4px 0 6px">${esc(cur.d.name)}</h1>
     <div class="sub">${cur.d.exercises.length} ćwiczeń · ${cur.d.exercises.reduce((a, e) => a + (+e.sets || 0), 0)} serii roboczych</div>
     ${cur.w.deload ? `<div class="banner">Tydzień semi-deload: trenuj lżej i nie dochodź do upadku.</div>` : ''}
@@ -309,10 +350,10 @@ function vLogger(cur) {
   const D = S.draft;
   const mins = Math.max(0, Math.round((Date.now() - D.start) / 60000));
   return `<section class="card hero" style="--c:${colr(cur.d.name)}">
-    <div class="sub">W trakcie · tydzień ${cur.w.week} · ${mins} min</div>
+    <div class="sub">W trakcie · ${cur.cali ? 'kalistenika' : 'tydzień ' + cur.w.week} · ${mins} min</div>
     <h1 style="font-size:clamp(30px,6vw,44px);margin:4px 0">${esc(cur.d.name)}</h1>
     ${cur.w.deload ? `<div class="banner">Semi-deload: lżej, bez upadku.</div>` : ''}
-  </section>${warmup()}
+  </section>${cur.cali ? '' : warmup()}
   ${cur.d.exercises.map((e, k) => {
     const r = resolve(e), x = D.ex[k], last = lastOf(x.name);
     const prev = e.prev && e.prev.length ? `<div class="last">Twój arkusz 2024: ${esc(e.prev.join(' · '))}</div>` : '';
@@ -346,11 +387,15 @@ function vPlan() {
     <details class="card"><summary class="cond" style="font-size:20px">Zasady programu (przeczytaj przed startem)</summary><p class="notes">${esc(p.notes)}</p></details>
     ${warmup()}
     <details class="card" style="--c:var(--grn)"><summary class="cond" style="font-size:20px">Tabela słabych punktów</summary>${weakTable()}</details></section>
+  ${S.settings.cali && S.settings.cali.on ? `<section><h2>Kalistenika w dni bez siłowni</h2><p class="sub">Mój dodatek do planu Jeffa (nie z programu): 2 sesje z masą ciała na zmianę. Filmy to demonstracje Jeffa, a gdzie ich nie ma, wyszukiwanie na YouTube.</p>
+    ${CALI.map((c, k) => `<details class="card" style="--c:var(--grn)"><summary class="cond" style="font-size:22px">${esc(c.name)}</summary>${caliCur(k).d.exercises.map(e => exBlock(e)).join('')}
+    <div class="btns"><button class="btn ghost sm" data-act="startc" data-c="${k}">Zacznij teraz</button></div></details>`).join('')}</section>` : ''}
   <section><h2>Tydzień ${w.week}${w.deload ? ' · semi-deload' : ''}</h2><p class="sub">Blok ${w.block}: ${w.block === 1 ? 'budowanie' : 'nowe bodźce'}${w.deload ? '. Trenuj lżej i bez upadku, żeby się zregenerować.' : ''}</p>
   <div class="weeks" role="group" aria-label="Tydzień">${p.weeks.map((x, i) => `<button class="${x.deload ? 'dl' : ''}" aria-pressed="${i === planWeek}" data-act="week" data-w="${i}">${x.week}</button>`).join('')}</div>
   ${w.days.map((d, di) => {
     if (d.rest) return `<div class="card" style="--c:var(--line)"><h3 class="cond" style="color:var(--mute)">${d.name.includes('Mandatory') ? 'Obowiązkowy dzień wolny' : 'Opcjonalny dzień wolny'}</h3></div>`;
     const q = Q.find(x => x.wi === planWeek && x.di === di);
+    if (!q) return `<div class="card" style="--c:var(--line)"><h3 class="cond" style="color:var(--mute)">${esc(d.name)}: pomijany</h3><div class="sub">Ten dzień jest wyłączony w Ustawieniach (plan na 3 dni).</div></div>`;
     return `<div class="card" style="--c:${colr(d.name)}"><div class="exname"><h2>${esc(d.name)}</h2>
       <div class="btns" style="margin:0">${q.i === S.settings.pos ? '<span class="tag g">Następny</span>' : `<button class="btn ghost sm" data-act="setpos" data-i="${q.i}">Ustaw jako następny</button>`}</div></div>
       ${d.exercises.map(e => exBlock(e)).join('')}</div>`;}).join('')}</section>`;
@@ -361,16 +406,21 @@ function weakTable() {
   ${prog().weakPoints.map(w => `<tr><td><b>${esc(w.muscle)}</b></td>${w.opt1.length || w.opt2.length ? [w.opt1, w.opt2].map(l => `<td>${l.map(o => `<a href="${esc(url(o.url))}" target="_blank" rel="noopener">${esc(o.name)}</a>`).join('<br>')}</td>`).join('') : `<td colspan="2" class="sub">${esc(w.note)}</td>`}</tr>`).join('')}</tbody></table></div>`;
 }
 
+function finishTxt() {
+  const end = schedule(today(), 400).filter(r => r.plan).pop();
+  return end ? ` Przy tym rytmie skończysz program ok. <b>${esc(fmtD(end.key))} ${pd(end.key).getFullYear()}</b> (zostało ${seq().length - S.settings.pos} treningów).` : '';
+}
 function vCal() {
   const st = S.settings, start = new Date(); start.setDate(start.getDate() - 7);
   const rows = schedule(ymd(start), 29);
   return `<section><h2>Kiedy trenuję</h2>
     <p>${st.days.length ? [...st.days].sort((a, b) => ((a+6)%7) - ((b+6)%7)).map(d => DL[d]).join(', ') : 'brak dni'} · ${esc(st.time)}${st.gym ? ' · ' + esc(st.gym) : ''} · <a href="#ustawienia">zmień</a></p>
-    <p class="sub">Treningi idą po kolei. Gdy opuścisz dzień, plan przesuwa się na kolejny dzień treningowy, nic nie przepada.</p></section>
+    <p class="sub">Treningi idą po kolei. Gdy opuścisz dzień, plan przesuwa się na kolejny dzień treningowy, nic nie przepada.${finishTxt()}</p></section>
   <section><ul class="cal">${rows.map(r => {
     const d = pd(r.key);
     const body = r.done.length ? r.done.map(s => `<span class="dot" style="--c:${colr(s.day)}"></span><b>${esc(s.day)}</b><span class="tag g">zrobione</span>`).join('')
       : r.plan ? `<span class="dot" style="--c:${colr(r.plan.d.name)}"></span><b>${esc(r.plan.d.name)}</b><span class="sub">tydz. ${r.plan.w.week} · ${esc(st.time)}</span>`
+      : r.cali !== null && r.cali !== undefined ? `<span class="dot" style="--c:var(--grn)"></span><b>${esc(CALI[r.cali].name)}</b><span class="sub">bez siłowni</span>`
       : `<span class="sub">${r.past ? '—' : 'odpoczynek'}</span>`;
     return `<li class="${r.past ? 'past' : ''} ${r.today ? 'today' : ''}"><div class="d">${d.getDate()} ${MON[d.getMonth()]}<small>${r.today ? 'dziś' : DL[r.dow]}</small></div><div class="w">${body}</div></li>`;}).join('')}</ul></section>`;
 }
@@ -384,7 +434,7 @@ function vHist() {
   return `<section><h2>Postęp ćwiczenia</h2><label class="f" for="hx">Ćwiczenie</label>
     <select id="hx" data-hist>${names.map(n => `<option ${n === histEx ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
     <div class="fig" id="chart"><svg role="img" aria-label="Szacowany 1RM w czasie"></svg></div><p class="sub">Najlepsza seria każdego treningu jako szacowany ciężar maksymalny (wzór Epleya: kg × (1 + powt./30)).</p></section>
-  <section><h2>Treningi (${list.length})</h2>${list.map(s => `<details class="card" style="--c:${colr(s.day)}"><summary><b>${esc(fmtD(s.date))}</b> · ${esc(s.day)} · tydz. ${esc(s.week)} · ${Math.round(vol(s)).toLocaleString('pl-PL')} kg objętości</summary>
+  <section><h2>Treningi (${list.length})</h2>${list.map(s => `<details class="card" style="--c:${colr(s.day)}"><summary><b>${esc(fmtD(s.date))}</b> · ${esc(s.day)}${s.week ? ' · tydz. ' + esc(s.week) : ''} · ${s.kind === 'cali' ? s.ex.reduce((a, x) => a + x.sets.reduce((b, t) => b + (parseInt(t.reps) || 0), 0), 0) + ' powt.' : Math.round(vol(s)).toLocaleString('pl-PL') + ' kg'} objętości</summary>
     <table><tbody>${s.ex.filter(x => x.sets.some(t => t.kg || t.reps)).map(x => `<tr><td>${esc(x.name)}</td><td class="r">${esc(setsTxt(x.sets))}</td></tr>`).join('')}</tbody></table>
     ${s.note ? `<p class="notes">${esc(s.note)}</p>` : ''}<div class="btns"><button class="btn ghost sm" data-act="del" data-id="${esc(s.id)}">${armed === 'del' + s.id ? 'Kliknij ponownie, aby usunąć' : 'Usuń'}</button></div></details>`).join('')}</section>`;
 }
@@ -412,10 +462,18 @@ function vSet() {
   const wp = prog().weakPoints.find(x => x.muscle === st.weak.m);
   return `${!st.setup ? `<div class="banner">Ustal swój plan: wariant, dni i godzinę. Potem kliknij „Zapisz i zaczynamy”.</div>` : ''}
   <section><h2>Wariant programu</h2><div class="grid2" style="margin-top:12px">${Object.entries(P.programs).map(([k, p]) => `<label class="opt"><input type="radio" name="prog" value="${k}" ${k === st.prog ? 'checked' : ''}><b class="cond" style="font-size:22px">${esc(p.name)}</b><div class="sub">${esc(PROG_INFO[k])}</div></label>`).join('')}</div></section>
-  <section><h2>Kiedy trenuję</h2><label class="f">Dni treningowe (${prog().perWeek === 6 ? 'PPL: 8 treningów na 10 dni, polecam 5–6 dni' : 'program zakłada 5 dni'})</label>
+  <section><h2>Kiedy trenuję</h2><label class="f">Dni treningowe (${prog().perWeek === 6 ? 'PPL: 8 treningów na 10 dni' : 'program jest pisany na 5 dni, ale treningi idą po kolei, więc działa przy każdej liczbie dni'})</label>
     <div class="days">${[1,2,3,4,5,6,0].map(d => `<label><input type="checkbox" data-day="${d}" ${st.days.includes(d) ? 'checked' : ''}><span>${DS[d]}</span></label>`).join('')}</div>
     <div class="grid2"><div><label class="f" for="stime">Godzina</label><input id="stime" type="time" value="${esc(st.time)}" data-s="time"></div>
-    <div><label class="f" for="sgym">Siłownia / notatka</label><input id="sgym" value="${esc(st.gym)}" data-s="gym" placeholder="np. siłownia, sprzęt, z kim"></div></div></section>
+    <div><label class="f" for="sgym">Siłownia / notatka</label><input id="sgym" value="${esc(st.gym)}" data-s="gym" placeholder="np. siłownia, sprzęt, z kim"></div></div>
+    <label class="opt" style="margin-top:14px"><input type="checkbox" data-skiparms ${st.skipArms ? 'checked' : ''} ${S.draft ? 'disabled' : ''}><b>Pomijaj dzień Arms &amp; Weak Points</b>
+      <div class="sub">Polecane przy 3 dniach: Upper i Lower wypadają wtedy częściej (każda partia ok. 1,5× w tygodniu zamiast 1,2×), a ręce i tak pracują w dniach Upper.${S.draft ? ' Zakończ trening w toku, żeby to zmienić.' : ''}</div></label>
+    ${st.days.length <= 3 && st.prog !== 'ul' ? `<p class="banner">Przy 3 dniach z rzędu najlepiej sprawdza się Upper / Lower: góra i dół się przeplatają, więc mięśnie odpoczywają między dniami. Full Body 3 dni pod rząd to te same mięśnie dzień po dniu, a PPL daje każdej partii mniej niż raz w tygodniu.</p>` : ''}
+    <p class="sub">${finishTxt()}</p></section>
+  <section><h2>Kalistenika</h2><label class="opt"><input type="checkbox" data-calion ${st.cali.on ? 'checked' : ''}><b>Kalistenika w dni bez siłowni</b>
+    <div class="sub">2 sesje z masą ciała na zmianę: A (góra) i B (nogi + brzuch). Dzień po siłowni zostaw wolny na regenerację.</div></label>
+    ${st.cali.on ? `<label class="f">Dni kalisteniki</label><div class="days">${[1,2,3,4,5,6,0].map(d => `<label><input type="checkbox" data-cday="${d}" ${st.cali.days.includes(d) ? 'checked' : ''} ${st.days.includes(d) ? 'disabled' : ''}><span>${DS[d]}</span></label>`).join('')}</div>
+    <p class="sub">Dni siłowni są wyłączone. Polecam 2 dni, np. pt i sob, z wolnym czwartkiem i niedzielą.</p>` : ''}</section>
   <section><h2>Gdzie jestem w programie</h2><label class="f" for="spos">Następny trening</label>
     <select id="spos" data-pos>${Q.map(q => `<option value="${q.i}" ${cur && q.i === cur.i ? 'selected' : ''}>Tydzień ${q.w.week} · ${esc(q.d.name)}</option>`).join('')}</select></section>
   <section><h2>Słaby punkt</h2><label class="f" for="swm">Partia</label>
@@ -434,7 +492,7 @@ function render() {
   if (!P) return;
   const v = (location.hash || '').slice(1), name = VIEWS[v] ? v : (S.settings.setup ? 'dzis' : 'ustawienia');
   document.querySelectorAll('nav.tabs a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + name ? 'page' : 'false'));
-  const Q = seq(), cur = Q[Math.min(S.draft ? S.draft.idx : S.settings.pos, Q.length - 1)];
+  const Q = seq(), cur = Q[Math.min(S.draft && S.draft.kind !== 'cali' ? S.draft.idx : S.settings.pos, Q.length - 1)];
   $('#htitle').textContent = prog().name;
   $('#hsub').textContent = cur ? `Tydzień ${cur.w.week} z ${prog().weeks.length}` : '';
   $('#view').innerHTML = VIEWS[name]();
@@ -453,23 +511,24 @@ function tick() {
 }
 
 /* ---------- actions ---------- */
-function newDraft(i) {
-  const q = seq()[i];
-  S.draft = {prog: S.settings.prog, idx: i, start: Date.now(), note: '', ex: q.d.exercises.map(e => {
+function newDraft(i, c) {
+  const q = c === undefined ? seq()[i] : caliCur(c);
+  S.draft = {prog: S.settings.prog, idx: i, kind: c === undefined ? 'gym' : 'cali', c, start: Date.now(), note: '', ex: q.d.exercises.map(e => {
     const r = resolve(e), n = parseInt(e.sets) || 3;
     return {key: e.name, name: r.show, sets: Array.from({length: n}, () => ({kg: '', reps: '', done: false}))}; })};
   saveDraft();
 }
 const ACT = {
-  start: b => { newDraft(+b.dataset.i); render(); scrollTo(0, 0); },
+  start: b => { newDraft(+b.dataset.i); location.hash = 'dzis'; render(); scrollTo(0, 0); },
+  startc: b => { newDraft(-1, +b.dataset.c); location.hash = 'dzis'; render(); scrollTo(0, 0); },
   skip: () => { if (armed !== 'skip') { armed = 'skip'; return render(); } armed = ''; S.settings.pos++; saveSettings(); render(); },
   cancel: () => { if (armed !== 'cancel') { armed = 'cancel'; return render(); } armed = ''; S.draft = null; put('draft', null); render(); },
   finish: () => {
-    const D = S.draft, q = seq()[D.idx];
-    const s = {id: 'w_' + D.start, prog: D.prog, idx: D.idx, week: q.w.week, day: q.d.name, date: today(), start: D.start, end: Date.now(), note: D.note || '',
+    const D = S.draft, q = curOf(D);
+    const s = {id: 'w_' + D.start, kind: D.kind || 'gym', prog: D.prog, idx: D.idx, week: q.w.week, day: q.d.name, date: today(), start: D.start, end: Date.now(), note: D.note || '',
       ex: D.ex.map(x => ({name: x.name, key: x.key, sets: x.sets.filter(t => t.kg || t.reps).map(({kg, reps}) => ({kg, reps}))}))};
     S.sessions.push(s); put(s.id, s);
-    if (D.idx >= S.settings.pos) S.settings.pos = D.idx + 1;
+    if (D.kind !== 'cali' && D.idx >= S.settings.pos) S.settings.pos = D.idx + 1;
     S.draft = null; put('draft', null); saveSettings();
     clearInterval(tInt); $('#timer').classList.remove('on');
     location.hash = 'historia'; render();
@@ -519,14 +578,21 @@ document.addEventListener('change', e => {
   if (t.dataset.done && D) {
     const [k, j] = t.dataset.done.split(':').map(Number), set = D.ex[k].sets[j];
     set.done = t.checked; saveDraft();
-    if (t.checked) { const e2 = seq()[D.idx].d.exercises[k]; startTimer(restSec(e2.rest)); }
+    if (t.checked) { const e2 = curOf(D).d.exercises[k]; startTimer(restSec(e2.rest)); }
   } else if (t.dataset.swap !== undefined && D) {
     const k = +t.dataset.swap, ex = D.ex[k]; st.swaps[ex.key] = t.value; ex.name = t.value; saveSettings(); saveDraft(); render();
   } else if (t.name === 'prog') {
     if (S.draft) { S.draft = null; put('draft', null); }
-    st.prog = t.value; st.days = DEF_DAYS[t.value].slice(); st.pos = 0; st.weak = {m: '', a: 0, b: 0}; planWeek = null; saveSettings(); render();
+    st.prog = t.value; st.pos = 0; st.weak = {m: '', a: 0, b: 0}; planWeek = null; saveSettings(); render();
+  } else if (t.hasAttribute('data-skiparms')) {
+    const cur = seq()[st.pos]; st.skipArms = t.checked; const Q = seq();
+    const nx = cur ? Q.find(x => x.wi > cur.wi || (x.wi === cur.wi && x.di >= cur.di)) : null;
+    st.pos = nx ? nx.i : Q.length; planWeek = null; saveSettings(); render();
+  } else if (t.hasAttribute('data-calion')) { st.cali = {...st.cali, on: t.checked}; saveSettings(); render();
+  } else if (t.dataset.cday) {
+    const d = +t.dataset.cday; st.cali = {...st.cali, days: t.checked ? [...new Set([...st.cali.days, d])] : st.cali.days.filter(x => x !== d)}; saveSettings();
   } else if (t.dataset.day) {
-    const d = +t.dataset.day; st.days = t.checked ? [...new Set([...st.days, d])] : st.days.filter(x => x !== d); saveSettings();
+    const d = +t.dataset.day; st.days = t.checked ? [...new Set([...st.days, d])] : st.days.filter(x => x !== d); saveSettings(); render();
   } else if (t.hasAttribute('data-pos')) { st.pos = +t.value; planWeek = null; saveSettings(); }
   else if (t.dataset.weak) { const k = t.dataset.weak; st.weak[k] = k === 'm' ? t.value : +t.value; if (k === 'm') { st.weak.a = 0; st.weak.b = 0; } saveSettings(); render(); }
   else if (t.hasAttribute('data-hist')) { histEx = t.value; drawChart(); }

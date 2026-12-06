@@ -1,6 +1,6 @@
 // Offline cache: serve from cache at once, refresh it in the background (new version shows on next launch).
 // program.json is never cached here: the paid program is not on the server; the app keeps the user's copy in IndexedDB.
-const CACHE = "trening-v1";
+const CACHE = "trening-v2";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "apple-touch-icon.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
