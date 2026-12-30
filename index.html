@@ -623,7 +623,7 @@ function begin(j) {
   render(); connect();
 }
 (async () => {
-  try { const r = await fetch('program.json', {cache: 'no-store'}); if (r.ok) { const j = await r.json(); if (valid(j)) return begin(j); } } catch {}
+  if (!/(^|\.)github\.io$/.test(location.hostname)) { try { const r = await fetch('program.json', {cache: 'no-store'}); if (r.ok) { const j = await r.json(); if (valid(j)) return begin(j); } } catch {} }
   try { const j = await kv.get('program'); if (valid(j)) return begin(j); } catch {}
   loader();
 })();
